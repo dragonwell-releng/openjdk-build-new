@@ -392,12 +392,14 @@ getOpenJdkVersion() {
         local buildNum="$(cut -d'.' -f 6 <"${dragonwellVerFile}" | cut -d'-' -f 1)"
         version="jdk8u${updateNum}-b${buildNum}"
       elif [ "${BUILD_CONFIG[OPENJDK_CORE_VERSION]}" == "${JDK11_CORE_VERSION}" ]; then
-        local minorNum="$(cut -d'.' -f 2 <"${dragonwellVerFile}")"
-        local updateNum="$(cut -d'.' -f 3 <"${dragonwellVerFile}")"
-        # special handling for dragonwell version
-        local dragonwellPatch="$(cut -d'.' -f 4 <"${dragonwellVerFile}")"
-        local buildNum="$(cut -d'.' -f 5 <"${dragonwellVerFile}" | cut -d'-' -f 1)"
-        version="jdk-11.${minorNum}.${updateNum}.${dragonwellPatch}+${buildNum}"
+        local dragonwellVersion="$(cut -d'-' -f 1 <"${dragonwellVerFile}" | tr -d '\r\n')"
+        if [[ "${dragonwellVersion}" == *+* ]]; then
+          # New format: 11.0.33.1.29+1-GA; keep the fifth version component.
+          version="jdk-${dragonwellVersion}"
+        else
+          # Legacy format: 11.0.29.25.9-GA; the fifth component is the build.
+          version="jdk-${dragonwellVersion%.*}+${dragonwellVersion##*.}"
+        fi
       elif [ "${BUILD_CONFIG[OPENJDK_CORE_VERSION]}" == "${JDK17_CORE_VERSION}" ]; then
         local minorNum="$(cut -d'.' -f 2 <"${dragonwellVerFile}")"
         local updateNum="$(awk -F"[.+]" '{print $3}' <"${dragonwellVerFile}")"
@@ -660,6 +662,10 @@ configureVersionStringParameter() {
     else
       if [[ "${BUILD_CONFIG[BUILD_VARIANT]}" == "${BUILD_VARIANT_DRAGONWELL}" ]]; then
         addConfigureArgIfValueIsNotEmpty "--with-version-patch=" "${dragonwellPatch}"
+        if [ "${BUILD_CONFIG[OPENJDK_CORE_VERSION]}" == "${JDK11_CORE_VERSION}" ]; then
+          local dragonwellExtra1=$(echo "${openJdkVersion%%+*}" | cut -d'.' -f 5)
+          addConfigureArgIfValueIsNotEmpty "--with-version-extra1=" "${dragonwellExtra1}"
+        fi
       fi
       if [ "${BUILD_CONFIG[RELEASE]}" == "false" ]; then
         addConfigureArg "--with-version-opt=" "${dateSuffix}"
@@ -2201,11 +2207,8 @@ getJdkArchivePath() {
         local v3="$(cut -d'.' -f 5 <"${dragonwellVerFile}")"
         version="dragonwell-${v1}.${v2}.${v3}"
       elif [ "${BUILD_CONFIG[OPENJDK_CORE_VERSION]}" == "${JDK11_CORE_VERSION}" ]; then
-        local minorNum="$(cut -d'.' -f 2 <${dragonwellVerFile})"
-        local updateNum="$(cut -d'.' -f 3 <${dragonwellVerFile})"
-        local dragonwellPatch="$(cut -d'.' -f 4 <${dragonwellVerFile})"
-        local buildNum="$(cut -d'.' -f 5 <${dragonwellVerFile})"
-        version="dragonwell-11.${minorNum}.${updateNum}.${dragonwellPatch}+${buildNum}"
+        local dragonwellVersion=$(getOpenJdkVersion)
+        version="dragonwell-${dragonwellVersion#jdk-}-$(getDragonwellVersionOPT)"
       elif [ "${BUILD_CONFIG[OPENJDK_CORE_VERSION]}" == "${JDK17_CORE_VERSION}" ]; then
         local minorNum="$(cut -d'.' -f 2 <${dragonwellVerFile})"
         local updateNum="$(awk -F"[.+]" '{print $3}' <${dragonwellVerFile})"
